@@ -61,3 +61,5 @@ for (const item of schedule) {
 fs.writeFileSync(sitemapFile, sitemap, "utf8");
 
 console.log(`Scheduled columns checked for ${today}.`);
+
+require("./editorial-columns.cjs").buildEditorial(root, today);

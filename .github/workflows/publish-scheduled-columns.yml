@@ -1,12 +1,24 @@
 name: Publish scheduled columns
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - data/editorial-2026-2027.json
+      - tools/editorial-columns.cjs
+      - tools/activate-scheduled-columns.cjs
+      - .github/workflows/publish-scheduled-columns.yml
   schedule:
     - cron: "15 15 * * *"
   workflow_dispatch:
 
 permissions:
   contents: write
+  pages: write
+
+concurrency:
+  group: scheduled-columns
+  cancel-in-progress: false
 
 jobs:
   publish:
@@ -18,7 +30,10 @@ jobs:
           node-version: "22"
       - name: Activate articles whose publication date has arrived
         run: node tools/activate-scheduled-columns.cjs
+      - name: Test publication boundaries and idempotence
+        run: node --test tools/editorial-columns.test.cjs
       - name: Commit publication changes
+        id: publication
         run: |
           if git diff --quiet; then
             echo "No scheduled articles to publish."
@@ -26,6 +41,12 @@ jobs:
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add columns sitemap.xml
+          git add columns sitemap.xml pages/news.jsx assets/generated/editorial
           git commit -m "Publish scheduled NexusM&A column"
           git push
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+      - name: Request Pages build for the published branch
+        if: steps.publication.outputs.changed == 'true' || github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api --method POST "repos/${{ github.repository }}/pages/builds"
