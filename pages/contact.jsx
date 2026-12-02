@@ -68,6 +68,7 @@ const CONTACT_PROFILES = {
 };
 
 function PageContact({ navigate }) {
+  const formStarted = React.useRef(false);
   const diagnosisPrefill = (() => {
     try {
       const raw = sessionStorage.getItem("nexusma_diagnosis_prefill");
@@ -105,11 +106,22 @@ function PageContact({ navigate }) {
     });
   }, []);
 
+  React.useEffect(() => {
+    if (step < 5) window.NexusAnalytics?.track("contact_form_step_view", { step_number: step + 1 });
+  }, [step]);
+
+  const startForm = () => {
+    if (formStarted.current) return;
+    formStarted.current = true;
+    window.NexusAnalytics?.track("contact_form_start");
+  };
+
   const update = (k, v) => {
+    startForm();
     if (submitState.error) setSubmitState((state) => ({ ...state, error: "" }));
     setData((d) => ({ ...d, [k]: v }));
   };
-  const chooseRole = (role) => setData((d) => ({
+  const chooseRole = (role) => { startForm(); setData((d) => ({
     ...d,
     role,
     industry: "",
@@ -117,11 +129,11 @@ function PageContact({ navigate }) {
     timing: "",
     concerns: [],
     source: "",
-  }));
-  const toggle = (k, v) => setData((d) => ({
+  })); };
+  const toggle = (k, v) => { startForm(); setData((d) => ({
     ...d,
     [k]: d[k].includes(v) ? d[k].filter((x) => x !== v) : [...d[k], v],
-  }));
+  })); };
 
   const stepLabels = ["ご立場", "ご状況", "ご連絡先", "ご相談方法", "確認"];
   const total = stepLabels.length;
@@ -159,6 +171,8 @@ function PageContact({ navigate }) {
 
   const submitContactForm = async () => {
     if (!data.agree || submitState.submitting) return;
+    startForm();
+    window.NexusAnalytics?.track("contact_form_submit_attempt", { role: data.role });
     setSubmitState({ submitting: true, error: "" });
 
     const senderLabel = data.company ? `${data.company} ${data.name}` : data.name;
@@ -208,6 +222,7 @@ function PageContact({ navigate }) {
       setStep(total);
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (error) {
+      window.NexusAnalytics?.track("contact_form_submit_error", { error_type: "request_failed" });
       setSubmitState({
         submitting: false,
         error: "送信できませんでした。時間をおいて再度お試しいただくか、y.uematsu@sasa-eru.com へ直接ご連絡ください。",
@@ -230,6 +245,9 @@ function PageContact({ navigate }) {
   };
 
   const next = () => {
+    if (!canNext()) return;
+    startForm();
+    window.NexusAnalytics?.track("contact_form_step_complete", { step_number: step + 1 });
     if (step < total) setStep(step + 1);
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
